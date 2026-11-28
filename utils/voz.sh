@@ -160,18 +160,8 @@ _hablar_por_nest() {
         return 1
     fi
 
-    ip_nest=$(catt scan -j 2>/dev/null | python3 -c '
-import json, sys
-nombre = sys.argv[1].lower()
-try:
-    datos = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-for titulo, info in datos.items():
-    if titulo.lower() == nombre:
-        print(info.get("host") or "")
-        break
-' "$dispositivo") || true
+    # catt 0.13.1 rompe `scan -j` (CastInfo ya no tiene _asdict). El texto sí trae la IP.
+    ip_nest=$(catt scan 2>/dev/null | awk -F ' - ' -v dev="$dispositivo" 'tolower($2) == tolower(dev) {print $1; exit}') || true
     ip_local=$(_ip_local_hacia "$ip_nest")
     if [ -z "$ip_nest" ] || [ -z "$ip_local" ]; then
         rm -rf "$dir"
