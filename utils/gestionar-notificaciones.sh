@@ -189,10 +189,58 @@ fi
 # ------------------------------------------------------------------
 # Selector de voz neuronal (Piper TTS)
 # ------------------------------------------------------------------
+CONFIG_VOZ="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/voz.conf"
+NEST_CONF="/etc/dotfiles/nest.conf"
+
+poner_clave_voz() {
+    local k="$1" v="$2"
+    mkdir -p "$(dirname "$CONFIG_VOZ")"
+    touch "$CONFIG_VOZ"
+    if grep -q "^${k}=" "$CONFIG_VOZ" 2>/dev/null; then
+        sed -i "s|^${k}=.*|${k}=${v}|" "$CONFIG_VOZ"
+    else
+        printf '%s=%s\n' "$k" "$v" >> "$CONFIG_VOZ"
+    fi
+}
+
+clave_voz() {
+    local valor
+    valor=$(grep "^${1}=" "$CONFIG_VOZ" 2>/dev/null | tail -n1 | cut -d= -f2-) || true
+    printf '%s' "$valor"
+}
+
+nest_configurado() {
+    local nombre
+    [ -f "$NEST_CONF" ] || return 1
+    nombre=$(grep '^dispositivo=' "$NEST_CONF" 2>/dev/null | tail -n1 | cut -d= -f2-) || true
+    [ -n "$nombre" ]
+}
+
+# Ausente y con Nest configurado = activo, igual que utils/voz.sh.
+valor_nest() {
+    local valor
+    valor=$(clave_voz "nest_$1")
+    if [ -z "$valor" ]; then
+        echo 1
+    else
+        echo "$valor"
+    fi
+}
+
+toggle_nest() {
+    local actual
+    actual=$(valor_nest "$1")
+    if [ "$actual" = "1" ]; then
+        poner_clave_voz "nest_$1" 0
+    else
+        poner_clave_voz "nest_$1" 1
+    fi
+}
+
+icono_nest() { [ "$(valor_nest "$1")" = "1" ] && echo "✓" || echo "✗"; }
+
 elegir_voz() {
     local piper_dir="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
-    local config_voz="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/voz.conf"
-    mkdir -p "$(dirname "$config_voz")"
 
     local opciones=(
         "Claude (Latino neutro — Femenina natural)"
@@ -208,11 +256,11 @@ elegir_voz() {
             -theme-str 'window { width: 500px; }' 2>/dev/null) || return 0
 
     case "$sel" in
-        0) echo "modelo=$piper_dir/es_MX-claude-high.onnx" > "$config_voz" ;;
-        1) echo "modelo=$piper_dir/es_MX-ald-medium.onnx" > "$config_voz" ;;
-        2) echo "modelo=$piper_dir/es_ES-sharvard-medium.onnx" > "$config_voz" ;;
-        3) echo "modelo=$piper_dir/es_ES-davefx-medium.onnx" > "$config_voz" ;;
-        4) echo "modelo=" > "$config_voz" ;;
+        0) poner_clave_voz modelo "$piper_dir/es_MX-claude-high.onnx" ;;
+        1) poner_clave_voz modelo "$piper_dir/es_MX-ald-medium.onnx" ;;
+        2) poner_clave_voz modelo "$piper_dir/es_ES-sharvard-medium.onnx" ;;
+        3) poner_clave_voz modelo "$piper_dir/es_ES-davefx-medium.onnx" ;;
+        4) poner_clave_voz modelo "" ;;
     esac
 
     "$SCRIPT_DIR/voz.sh" --silencio "Voz seleccionada correctamente" 2>/dev/null &
@@ -224,44 +272,49 @@ elegir_voz() {
 icono() { [ "$(get_val "$1")" = "1" ] && echo "✓" || echo "✗"; }
 icono_reenvio() { [ "$(get_valent_reenvio)" = "1" ] && echo "✓" || echo "✗"; }
 
-ITEMS=(
-    ""                                           # 0: IA
-    ""                                           # 1: Celular (Valent)
-    ""                                           # 2: Sistema
-    "───────────────────────────────────"        # 3: separador
-    ""                                           # 4: Reenviar avisos al celular
-    "  Cambiar voz TTS (Piper neuronal)"         # 5: selector de voz
-    "───────────────────────────────────"        # 6: separador
-    "  Mostrar todo"                             # 7
-    "  Ocultar todo"                             # 8
-)
-
 while true; do
-    ITEMS[0]="$(icono ia)  IA — Claude Code · Agy · Cursor · Hermes"
-    ITEMS[1]="$(icono celular)  Celular (Valent) — avisos del móvil en pantalla"
-    ITEMS[2]="$(icono sistema)  Sistema — todas las demás apps"
+    ids=()
+    etiquetas=()
+    agregar() { ids+=("$1"); etiquetas+=("$2"); }
+
+    agregar ia "$(icono ia)  IA — Claude Code · Agy · Cursor · Hermes"
+    agregar celular "$(icono celular)  Celular (Valent) — avisos del móvil en pantalla"
+    agregar sistema "$(icono sistema)  Sistema — todas las demás apps"
+    agregar sep "───────────────────────────────────"
 
     [ -f "$HOME/dotfiles/.env" ] && source "$HOME/dotfiles/.env"
     if [ -n "${VALENT_DEVICE_ID:-}" ]; then
-        ITEMS[4]="$(icono_reenvio)  Reenviar avisos de PC al celular (Valent activo)"
+        agregar reenvio "$(icono_reenvio)  Reenviar avisos de PC al celular (Valent activo)"
     else
-        ITEMS[4]="  Reenviar al celular (falta VALENT_DEVICE_ID en .env)"
+        agregar reenvio "  Reenviar al celular (falta VALENT_DEVICE_ID en .env)"
     fi
 
-    indice=$(printf '%s\n' "${ITEMS[@]}" \
-        | rofi -dmenu -i -p "Notificaciones" -no-custom -format i \
-            -theme-str 'window { width: 520px; }' 2>/dev/null) || break
+    if nest_configurado; then
+        agregar nest_bugsito "$(icono_nest bugsito)  Bugsito responde por el Nest"
+        agregar nest_notif "$(icono_nest notif)  Notificaciones habladas por el Nest"
+    fi
 
-    case "$indice" in
-        0) toggle_val ia;      aplicar_todo ;;
-        1) toggle_val celular; aplicar_todo ;;
-        2) toggle_val sistema; aplicar_todo ;;
-        3) continue ;;  # separador
-        4) toggle_valent_reenvio ;;
-        5) elegir_voz ;;
-        6) continue ;;  # separador
-        7) set_val ia 1; set_val celular 1; set_val sistema 1; aplicar_todo ;;
-        8) set_val ia 0; set_val celular 0; set_val sistema 0; aplicar_todo ;;
+    agregar sep2 "───────────────────────────────────"
+    agregar voz "  Cambiar voz TTS (Piper neuronal)"
+    agregar sep3 "───────────────────────────────────"
+    agregar mostrar "  Mostrar todo"
+    agregar ocultar "  Ocultar todo"
+
+    indice=$(printf '%s\n' "${etiquetas[@]}" \
+        | rofi -dmenu -i -p "Notificaciones" -no-custom -format i \
+            -theme-str 'window { width: 620px; }' 2>/dev/null) || break
+
+    case "${ids[$indice]:-}" in
+        ia) toggle_val ia; aplicar_todo ;;
+        celular) toggle_val celular; aplicar_todo ;;
+        sistema) toggle_val sistema; aplicar_todo ;;
+        reenvio) toggle_valent_reenvio ;;
+        nest_bugsito) toggle_nest bugsito ;;
+        nest_notif) toggle_nest notif ;;
+        voz) elegir_voz ;;
+        mostrar) set_val ia 1; set_val celular 1; set_val sistema 1; aplicar_todo ;;
+        ocultar) set_val ia 0; set_val celular 0; set_val sistema 0; aplicar_todo ;;
+        sep|sep2|sep3) continue ;;
         *) break ;;
     esac
 done

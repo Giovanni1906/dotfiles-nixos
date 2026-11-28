@@ -37,6 +37,10 @@
   # uno a uno: el montaje del NVMe raíz espera ~3 s. Así los revisa en paralelo.
   boot.kernelParams = [ "libahci.ignore_sss=1" ];
 
+  # Nest Audio "Oficina": solo frases (Bugsito y notificaciones). El audio del PC no se redirige.
+  dotfiles.nest.enable = true;
+  dotfiles.nest.device = "Oficina";
+
   # Versión de NixOS con la que se instaló esta PC. No cambiarla al actualizar.
   system.stateVersion = "26.05";
 }

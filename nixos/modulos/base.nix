@@ -16,6 +16,15 @@
     description = "Usuario principal del equipo (los módulos le añaden grupos y paquetes).";
   };
 
+  # Parlante externo por Google Cast. No sustituye la salida de audio del PC.
+  options.dotfiles.nest.enable = lib.mkEnableOption "frases de voz hacia un Google Nest por Cast";
+
+  options.dotfiles.nest.device = lib.mkOption {
+    type = lib.types.str;
+    default = "";
+    description = "Nombre Cast del Nest (se descubre por mDNS; no es una IP).";
+  };
+
   config = {
     # --------------------------------------------------
     # ---          Nix y limpieza automática         ---
@@ -92,7 +101,17 @@
       bitwarden-cli             # CLI de Bitwarden
       unzip                     # Descomprimir archivos zip
       python3                   # Intérprete Python para scripts y utilidades del sistema
+    ] ++ lib.optionals config.dotfiles.nest.enable [
+      pkgs.catt                 # Enviar frases al Nest por Google Cast (utils/voz.sh)
     ];
+
+    # catt no abre este puerto: lo abre voz.sh para que el Nest descargue la frase.
+    networking.firewall.allowedTCPPorts = lib.optionals config.dotfiles.nest.enable [ 8910 ];
+
+    environment.etc."dotfiles/nest.conf" = lib.mkIf config.dotfiles.nest.enable {
+      text = "dispositivo=${config.dotfiles.nest.device}\n";
+      mode = "0644";
+    };
 
     # --------------------------------------------------
     # ---                   Alias                    ---

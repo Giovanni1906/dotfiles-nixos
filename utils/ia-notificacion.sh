@@ -141,7 +141,7 @@ fi
 if [ "$hablar" = "1" ]; then
     echo "$ahora" > "$TS_VOZ"
     sleep 0.4
-    "$SCRIPT_DIR/voz.sh" --silencio "$TEXTO_VOZ"
+    "$SCRIPT_DIR/voz.sh" --notificacion "$TEXTO_VOZ"
 fi
 
 wait

@@ -79,7 +79,8 @@ dotfiles/
 │   ├── nix-config.sh            # Menú en terminal: elegir qué parte de nixos/ editar y aplicarla (alias nix-config)
 │   ├── wayvnc-tailscale.sh      # WayVNC solo en la IP de Tailscale (al iniciar sesión, alias remote-conexion)
 │   ├── historial-notificaciones.sh # Historial de Mako en Rofi (SUPER + F3)
-│   ├── alternar-notificaciones.sh  # Ocultar o mostrar las de Mako (SUPER + F4)
+│   ├── gestionar-notificaciones.sh # Categorías, voz y parlante Nest (SUPER + F4)
+│   ├── voz.sh                      # TTS local; Bugsito y avisos pueden salir por el Nest
 │   └── kitty-zoom.sh, valent-clipboard.sh, reset-trial-navicat.sh
 └── public/                      # Fondos de pantalla y PNG para el logo de fastfetch (uno por color de tema)
 ```
@@ -125,6 +126,7 @@ flowchart TD
 - **Capa de presentación (Waybar, Rofi, Kitty, GTK)**: archivos de configuración puros que usan las variables del tema; Waybar delega lógica a scripts Bash que devuelven JSON (`return-type: json`).
 - **Utilidades (`config/waybar/scripts/`, `utils/`)**: scripts Bash sin dependencias más allá de los paquetes del sistema. Estado efímero en `/tmp` (Pomodoro) y vistas previas de temas en `~/.cache/dotfiles/temas`.
 - **Secretos (`.env`)**: archivo local (`chmod 600`) con `PASS_SWAYLOCK` (desbloqueo desde Valent con `wtype`), `CONTEXT_HUB_URL` (URL del servidor MCP en la red Tailscale), `VALENT_DEVICE_ID` (ID del celular en Valent) y `NTFY_TOPIC` (tema para notificaciones push en el celular).
+- **Nest Audio (`pc-asus`)**: `dotfiles.nest` instala `catt` y escribe el nombre Cast en `/etc/dotfiles/nest.conf`. `utils/voz.sh` envía por Google Cast solo la frase de Bugsito y la notificación hablada, y solo si el Nest está libre. El audio del escritorio sigue en el parlante del PC. Los interruptores están en `SUPER + F4`.
 
 ## Patrones Arquitectónicos
 

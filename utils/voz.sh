@@ -8,10 +8,19 @@
 #
 # Motor TTS principal: Piper TTS (red neuronal local, voz natural).
 # Modelos en: ~/.local/share/piper/
-# Configuración opcional en: ~/.config/dotfiles/voz.conf (modelo=...)
+# Configuración opcional en: ~/.config/dotfiles/voz.conf (modelo=..., nest_bugsito=, nest_notif=)
 # Respaldo: espeak-ng (si piper o el modelo no están disponibles).
+#
+#   voz.sh --bugsito "texto"       → frase de Bugsito (Nest si está libre y activo)
+#   voz.sh --notificacion "texto"  → aviso hablado (Nest si está libre y activo)
+#
+# El Nest no recibe el audio del PC. Si está ocupado, apagado o el interruptor
+# está en 0, la frase sale por el parlante local.
 
 SONIDOS="/run/current-system/sw/share/sounds/freedesktop/stereo"
+CONFIG_VOZ="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/voz.conf"
+NEST_CONF="${NEST_CONF:-/etc/dotfiles/nest.conf}"
+NEST_PUERTO=8910
 
 _pitido() {
     local archivo="${1:-$SONIDOS/complete.oga}"
@@ -45,52 +54,169 @@ _asegurar_modelo_piper() {
     fi
 }
 
-_hablar() {
-    local texto="${1:-}"
-    [ -z "$texto" ] && return
+_clave_conf() {
+    local archivo="$1" clave="$2" valor
+    [ -f "$archivo" ] || return 0
+    valor=$(grep "^${clave}=" "$archivo" 2>/dev/null | tail -n1 | cut -d= -f2-) || true
+    printf '%s' "$valor"
+}
 
-    local piper_bin
-    piper_bin=$(_buscar_piper)
-
+_modelo_piper() {
     local piper_dir="${XDG_DATA_HOME:-$HOME/.local/share}/piper"
-    # Prioridad de modelos naturales:
-    # 1. Configurado por el usuario en ~/.config/dotfiles/voz.conf
-    # 2. es_MX-claude-high (latino neutro/mexicano, alta fidelidad)
-    # 3. es_ES-sharvard-medium (español peninsular natural)
-    # 4. es_MX-ald-medium / es_ES-davefx-medium
-    local modelo=""
-    local config_voz="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/voz.conf"
-    if [ -f "$config_voz" ]; then
-        local custom
-        custom=$(grep "^modelo=" "$config_voz" 2>/dev/null | cut -d= -f2-)
-        [ -n "$custom" ] && [ -f "$custom" ] && modelo="$custom"
+    local modelo custom candidato
+    custom=$(_clave_conf "$CONFIG_VOZ" modelo)
+    if [ -n "$custom" ] && [ -f "$custom" ]; then
+        printf '%s' "$custom"
+        return 0
+    fi
+    _asegurar_modelo_piper
+    for candidato in \
+        "$piper_dir/es_MX-claude-high.onnx" \
+        "$piper_dir/es_ES-sharvard-medium.onnx" \
+        "$piper_dir/es_MX-ald-medium.onnx" \
+        "$piper_dir/es_ES-davefx-medium.onnx"; do
+        if [ -f "$candidato" ]; then
+            printf '%s' "$candidato"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 0 si esta frase debe intentar el Nest. El valor ausente, con el Nest configurado, queda activo.
+_nest_corresponde() {
+    local origen="$1" dispositivo quiere
+    [ "$origen" = "bugsito" ] || [ "$origen" = "notif" ] || return 1
+    command -v catt >/dev/null 2>&1 || return 1
+    dispositivo=$(_clave_conf "$NEST_CONF" dispositivo)
+    [ -n "$dispositivo" ] || return 1
+    quiere=$(_clave_conf "$CONFIG_VOZ" "nest_${origen}")
+    [ -z "$quiere" ] || [ "$quiere" = "1" ]
+}
+
+# Libre solo en IDLE o UNKNOWN. PAUSED también cuenta como ocupado: no se corta la música.
+_nest_libre() {
+    local dispositivo="$1" estado
+    estado=$(catt -d "$dispositivo" info -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    datos = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+print(datos.get("player_state") or "UNKNOWN")
+') || return 1
+    case "$estado" in
+        IDLE|UNKNOWN) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+_ip_local_hacia() {
+    local destino="$1"
+    ip -4 route get "$destino" 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -n1
+}
+
+_sintetizar_wav() {
+    local texto="$1" destino="$2" piper_bin modelo
+    piper_bin=$(_buscar_piper || true)
+    modelo=$(_modelo_piper || true)
+    if [ -n "$piper_bin" ] && [ -n "$modelo" ]; then
+        printf '%s\n' "$texto" | "$piper_bin" --model "$modelo" --output-file "$destino" >/dev/null 2>&1 \
+            && [ -s "$destino" ] && return 0
+    fi
+    command -v espeak-ng >/dev/null 2>&1 \
+        && espeak-ng -v es-419 -s 145 -a 90 -w "$destino" -- "$texto" >/dev/null 2>&1 \
+        && [ -s "$destino" ]
+}
+
+# 0 si el Nest reprodujo la frase. 1 para que el llamador use el parlante local.
+_hablar_por_nest() {
+    local texto="$1"
+    local dispositivo ip_nest ip_local dir wav mp3 servidor intento
+    dispositivo=$(_clave_conf "$NEST_CONF" dispositivo)
+    _nest_libre "$dispositivo" || return 1
+
+    dir=$(mktemp -d /tmp/voz-nest.XXXXXX)
+    wav="$dir/frase.wav"
+    mp3="$dir/frase.mp3"
+    if ! _sintetizar_wav "$texto" "$wav" \
+        || ! ffmpeg -y -loglevel error -i "$wav" -codec:a libmp3lame -qscale:a 5 "$mp3" >/dev/null 2>&1; then
+        rm -rf "$dir"
+        return 1
     fi
 
-    if [ -z "$modelo" ]; then
-        _asegurar_modelo_piper
-        for candidato in \
-            "$piper_dir/es_MX-claude-high.onnx" \
-            "$piper_dir/es_ES-sharvard-medium.onnx" \
-            "$piper_dir/es_MX-ald-medium.onnx" \
-            "$piper_dir/es_ES-davefx-medium.onnx"; do
-            if [ -f "$candidato" ]; then
-                modelo="$candidato"
-                break
-            fi
-        done
+    ip_nest=$(catt scan -j 2>/dev/null | python3 -c '
+import json, sys
+nombre = sys.argv[1].lower()
+try:
+    datos = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for titulo, info in datos.items():
+    if titulo.lower() == nombre:
+        print(info.get("host") or "")
+        break
+' "$dispositivo") || true
+    ip_local=$(_ip_local_hacia "$ip_nest")
+    if [ -z "$ip_nest" ] || [ -z "$ip_local" ]; then
+        rm -rf "$dir"
+        return 1
     fi
 
-    # 1. Intento con Piper TTS (Voz neuronal humana)
-    if [ -n "$piper_bin" ] && [ -n "$modelo" ] && [ -f "$modelo" ] && command -v paplay >/dev/null 2>&1; then
+    exec 9>/tmp/voz-nest.lock
+    if ! flock -n 9; then
+        rm -rf "$dir"
+        return 1
+    fi
+
+    python3 -m http.server "$NEST_PUERTO" --bind "$ip_local" --directory "$dir" >/dev/null 2>&1 &
+    servidor=$!
+    for intento in 1 2 3 4 5 6 7 8 9 10; do
+        if bash -c "echo >/dev/tcp/${ip_local}/${NEST_PUERTO}" 2>/dev/null; then
+            break
+        fi
+        sleep 0.1
+    done
+
+    if timeout 90 catt -d "$dispositivo" cast --block "http://${ip_local}:${NEST_PUERTO}/frase.mp3" >/dev/null 2>&1; then
+        kill "$servidor" 2>/dev/null || true
+        wait "$servidor" 2>/dev/null || true
+        rm -rf "$dir"
+        return 0
+    fi
+
+    kill "$servidor" 2>/dev/null || true
+    wait "$servidor" 2>/dev/null || true
+    rm -rf "$dir"
+    return 1
+}
+
+_hablar_local() {
+    local texto="${1:-}"
+    [ -z "$texto" ] && return 0
+
+    local piper_bin modelo
+    piper_bin=$(_buscar_piper || true)
+    modelo=$(_modelo_piper || true)
+
+    if [ -n "$piper_bin" ] && [ -n "$modelo" ] && command -v paplay >/dev/null 2>&1; then
         echo "$texto" | "$piper_bin" --model "$modelo" --output-raw 2>/dev/null \
             | paplay --raw --rate=22050 --channels=1 --format=s16le 2>/dev/null \
             && return 0
     fi
 
-    # 2. Respaldo: espeak-ng
     command -v espeak-ng >/dev/null 2>&1 \
         && espeak-ng -v es-419 -s 145 -a 90 -- "$texto" 2>/dev/null \
         || true
+}
+
+_hablar() {
+    local texto="${1:-}" origen="${2:-}"
+    [ -z "$texto" ] && return 0
+    if _nest_corresponde "$origen" && _hablar_por_nest "$texto"; then
+        return 0
+    fi
+    _hablar_local "$texto"
 }
 
 case "${1:-}" in
@@ -102,6 +228,12 @@ case "${1:-}" in
         ;;
     --silencio)
         _hablar "${2:-}"
+        ;;
+    --bugsito)
+        _hablar "${2:-}" bugsito
+        ;;
+    --notificacion)
+        _hablar "${2:-}" notif
         ;;
     "")
         _pitido
