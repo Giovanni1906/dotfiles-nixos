@@ -14,8 +14,9 @@
 #   voz.sh --bugsito "texto"       → frase de Bugsito (Nest si está libre y activo)
 #   voz.sh --notificacion "texto"  → aviso hablado (Nest si está libre y activo)
 #
-# El Nest no recibe el audio del PC. Si está ocupado, apagado o el interruptor
-# está en 0, la frase sale por el parlante local.
+# El Nest no recibe el audio del PC. Bugsito solo habla si el Nest está libre.
+# Una notificación baja un poco el volumen, suelta el aviso y devuelve el volumen,
+# aunque haya música. Si el Nest no acepta el aviso, sale por el parlante local.
 
 SONIDOS="/run/current-system/sw/share/sounds/freedesktop/stereo"
 CONFIG_VOZ="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/voz.conf"
@@ -94,18 +95,23 @@ _nest_corresponde() {
     [ -z "$quiere" ] || [ "$quiere" = "1" ]
 }
 
-# Libre solo en IDLE o UNKNOWN. PAUSED también cuenta como ocupado: no se corta la música.
-_nest_libre() {
-    local dispositivo="$1" estado
-    estado=$(catt -d "$dispositivo" info -j 2>/dev/null | python3 -c '
+# Imprime "ESTADO VOLUMEN". VOLUMEN es un entero 0-100 o vacío.
+_nest_estado() {
+    catt -d "$1" info -j 2>/dev/null | python3 -c '
 import json, sys
 try:
     datos = json.load(sys.stdin)
 except Exception:
     sys.exit(1)
-print(datos.get("player_state") or "UNKNOWN")
-') || return 1
-    case "$estado" in
+estado = datos.get("player_state") or "UNKNOWN"
+vol = datos.get("volume_level")
+pct = "" if vol is None else str(int(round(float(vol) * 100)))
+print(estado + " " + pct)
+'
+}
+
+_nest_libre() {
+    case "$1" in
         IDLE|UNKNOWN) return 0 ;;
         *) return 1 ;;
     esac
@@ -130,11 +136,20 @@ _sintetizar_wav() {
 }
 
 # 0 si el Nest reprodujo la frase. 1 para que el llamador use el parlante local.
+# El segundo argumento "forzar" entrega el aviso aunque haya música: baja 15 puntos
+# el volumen, habla y lo devuelve. Cast no puede mezclar la voz encima de otra app.
 _hablar_por_nest() {
-    local texto="$1"
+    local texto="$1" forzar="${2:-}"
     local dispositivo ip_nest ip_local dir wav mp3 servidor intento
+    local info estado volumen nuevo volumen_previo="" estado_previo=""
     dispositivo=$(_clave_conf "$NEST_CONF" dispositivo)
-    _nest_libre "$dispositivo" || return 1
+    info=$(_nest_estado "$dispositivo" || true)
+    estado=${info%% *}
+    volumen=${info#* }
+    [ "$estado" = "$volumen" ] && volumen=""
+    if ! _nest_libre "$estado" && [ "$forzar" != "forzar" ]; then
+        return 1
+    fi
 
     dir=$(mktemp -d /tmp/voz-nest.XXXXXX)
     wav="$dir/frase.wav"
@@ -169,6 +184,17 @@ for titulo, info in datos.items():
         return 1
     fi
 
+    if [ "$forzar" = "forzar" ] && ! _nest_libre "$estado" && [ -n "$volumen" ]; then
+        nuevo=$(( volumen - 15 ))
+        [ "$nuevo" -lt 15 ] && nuevo=15
+        if [ "$nuevo" -lt "$volumen" ]; then
+            catt -d "$dispositivo" volume "$nuevo" >/dev/null 2>&1 || true
+            volumen_previo=$volumen
+        fi
+        estado_previo=$(mktemp /tmp/voz-nest-estado.XXXXXX)
+        catt -d "$dispositivo" save "$estado_previo" >/dev/null 2>&1 || rm -f "$estado_previo"
+    fi
+
     python3 -m http.server "$NEST_PUERTO" --bind "$ip_local" --directory "$dir" >/dev/null 2>&1 &
     servidor=$!
     for intento in 1 2 3 4 5 6 7 8 9 10; do
@@ -181,12 +207,23 @@ for titulo, info in datos.items():
     if timeout 90 catt -d "$dispositivo" cast --block "http://${ip_local}:${NEST_PUERTO}/frase.mp3" >/dev/null 2>&1; then
         kill "$servidor" 2>/dev/null || true
         wait "$servidor" 2>/dev/null || true
+        if [ -n "$estado_previo" ] && [ -s "$estado_previo" ]; then
+            catt -d "$dispositivo" restore "$estado_previo" >/dev/null 2>&1 || true
+        fi
+        if [ -n "$volumen_previo" ]; then
+            catt -d "$dispositivo" volume "$volumen_previo" >/dev/null 2>&1 || true
+        fi
+        rm -f "$estado_previo"
         rm -rf "$dir"
         return 0
     fi
 
     kill "$servidor" 2>/dev/null || true
     wait "$servidor" 2>/dev/null || true
+    if [ -n "$volumen_previo" ]; then
+        catt -d "$dispositivo" volume "$volumen_previo" >/dev/null 2>&1 || true
+    fi
+    rm -f "$estado_previo"
     rm -rf "$dir"
     return 1
 }
@@ -213,8 +250,12 @@ _hablar_local() {
 _hablar() {
     local texto="${1:-}" origen="${2:-}"
     [ -z "$texto" ] && return 0
-    if _nest_corresponde "$origen" && _hablar_por_nest "$texto"; then
-        return 0
+    if _nest_corresponde "$origen"; then
+        if [ "$origen" = "notif" ]; then
+            _hablar_por_nest "$texto" forzar && return 0
+        elif _hablar_por_nest "$texto"; then
+            return 0
+        fi
     fi
     _hablar_local "$texto"
 }

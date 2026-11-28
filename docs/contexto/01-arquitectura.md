@@ -126,7 +126,7 @@ flowchart TD
 - **Capa de presentación (Waybar, Rofi, Kitty, GTK)**: archivos de configuración puros que usan las variables del tema; Waybar delega lógica a scripts Bash que devuelven JSON (`return-type: json`).
 - **Utilidades (`config/waybar/scripts/`, `utils/`)**: scripts Bash sin dependencias más allá de los paquetes del sistema. Estado efímero en `/tmp` (Pomodoro) y vistas previas de temas en `~/.cache/dotfiles/temas`.
 - **Secretos (`.env`)**: archivo local (`chmod 600`) con `PASS_SWAYLOCK` (desbloqueo desde Valent con `wtype`), `CONTEXT_HUB_URL` (URL del servidor MCP en la red Tailscale), `VALENT_DEVICE_ID` (ID del celular en Valent) y `NTFY_TOPIC` (tema para notificaciones push en el celular).
-- **Nest Audio (`pc-asus`)**: `dotfiles.nest` instala `catt` y escribe el nombre Cast en `/etc/dotfiles/nest.conf`. `utils/voz.sh` envía por Google Cast solo la frase de Bugsito y la notificación hablada, y solo si el Nest está libre. El audio del escritorio sigue en el parlante del PC. Los interruptores están en `SUPER + F4`.
+- **Nest Audio (`pc-asus`)**: `dotfiles.nest` instala `catt` y escribe el nombre Cast en `/etc/dotfiles/nest.conf`. Bugsito habla por el Nest solo si está libre. Una notificación hablada baja un poco el volumen, suelta el aviso y lo devuelve, aunque haya música. El audio del escritorio sigue en el parlante del PC. Los interruptores están en `SUPER + F4`.
 
 ## Patrones Arquitectónicos
 
