@@ -8,6 +8,24 @@
 
 { config, pkgs, ... }:
 
+let
+  # Emulador parcheado para NixOS e imagen Google APIs x86_64 (API 35).
+  # Una sola ABI y un solo tipo de imagen: el resto suma gigas que no usa Flutter.
+  androidSimulador = pkgs.androidenv.composeAndroidPackages {
+    platformVersions = [ "35" ];
+    buildToolsVersions = [ "35.0.0" ];
+    platformToolsVersion = "35.0.2";
+    abiVersions = [ "x86_64" ];
+    systemImageTypes = [ "google_apis" ];
+    includeSystemImages = true;
+    includeEmulator = true;
+    includeNDK = false;
+    includeCmake = false;
+    includeSources = false;
+  };
+  androidSimuladorSdk = androidSimulador.androidsdk;
+  androidSimuladorRoot = "${androidSimuladorSdk}/libexec/android-sdk";
+in
 {
   # Aceptar licencias de Android SDK en nixpkgs
   nixpkgs.config.android_sdk.accept_license = true;
@@ -22,7 +40,7 @@
 
     # Móvil (Android) y conexión de celulares
     android-tools               # adb y fastboot para depuración en celular físico por USB/WiFi
-    android-studio              # IDE oficial con SDK Manager, emuladores AVD y Logcat
+    android-studio              # IDE oficial con SDK Manager y Logcat
     jdk17                       # OpenJDK 17 requerido por Flutter y Gradle para compilar Android
 
     # Escritorio (Linux Desktop toolchain para Flutter)
@@ -35,6 +53,8 @@
 
     # Navegador para depuración Web en Flutter
     chromium                    # Navegador compatible con la toolchain web de Flutter
+  ] ++ [
+    androidSimuladorSdk         # Emulador NixOS e imagen Google APIs API 35 (AVD pixel)
   ];
 
   # --------------------------------------------------
@@ -55,9 +75,13 @@
   # --------------------------------------------------
   # ---              Atajos de Shell               ---
   # --------------------------------------------------
+  # Ruta estable del SDK de Nix para utils/android-simulador.sh (también tras un shell viejo).
+  environment.etc."dotfiles/android-simulador-sdk".text = "${androidSimuladorRoot}\n";
+
   environment.shellAliases = {
     adb-devices    = "adb devices -l";
     adb-tcpip      = "adb tcpip 5555";
     flutter-doctor = "flutter doctor -v";
+    android-simulador = "ANDROID_SIMULADOR_SDK=${androidSimuladorRoot} bash ~/dotfiles/utils/android-simulador.sh lanzar";
   };
 }

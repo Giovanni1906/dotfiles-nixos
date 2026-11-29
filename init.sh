@@ -543,6 +543,13 @@ paso_sistema() {
     else
         error "nixos-rebuild switch falló. Revisa el error; los archivos anteriores quedaron en /etc/nixos/*.respaldo-$FECHA"
     fi
+    if [ -f /etc/dotfiles/android-simulador-sdk ] && [ -x "$DOTFILES/utils/android-simulador.sh" ]; then
+        if "$DOTFILES/utils/android-simulador.sh" preparar; then
+            ok "Simulador Android (AVD pixel) preparado"
+        else
+            aviso "No se pudo preparar el simulador Android (android-simulador)"
+        fi
+    fi
     # NixOS no reinicia el login durante un switch (cerraría la sesión abierta)
     if [ "$login_antes" != "$login_nuevo" ]; then
         aviso "Cambió la pantalla de inicio de sesión: reinicia para verla (hasta entonces, cerrar sesión muestra la anterior)"

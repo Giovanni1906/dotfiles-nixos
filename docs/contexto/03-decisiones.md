@@ -288,3 +288,11 @@
 - **Consecuencias**:
   - Positivas: el Nest conserva YouTube Music, el Asistente y el resto de funciones de Google; el PC no pierde su audio; cada máquina que no activa la opción no instala `catt`.
   - Negativas: hace falta `nixos-rebuild switch` para abrir el puerto 8910. No se puede dictar a Bugsito desde el micrófono del Nest.
+
+## ADR-038: El simulador Android sale del SDK de Nix, no de sdkmanager
+- **Fecha**: 2026-11-29
+- **Contexto**: `flutter emulators` no encontraba ningún AVD: `~/Android/Sdk` tenía plataformas y build-tools, pero no `emulator/` ni `system-images/`. El `aapt` de ese SDK es un binario dinámico genérico y NixOS lo rechaza (`stub-ld`); lo mismo le pasaría a un emulador bajado con `sdkmanager`. Las apps de taxi (`probar-apps-local.sh`) abren el primer AVD que liste Flutter y, si no hay, se quedan en `--apk`.
+- **Decisión**: `desarrollo-apps.nix` construye un SDK con `androidenv.composeAndroidPackages`: emulador parcheado por Nix e imagen Google APIs x86_64 de API 35 (una ABI, sin NDK ni cmake). La ruta queda en `/etc/dotfiles/android-simulador-sdk` y en el alias `android-simulador`. `utils/android-simulador.sh` enlaza `emulator/` y la imagen dentro de `~/Android/Sdk` (para que Flutter los vea junto al SDK que ya usa el usuario), crea el AVD `pixel` con 2048 MB de RAM y teclado, y lo abre con `QT_QPA_PLATFORM=xcb`. `init.sh` ejecuta `preparar` después de cada `nixos-rebuild switch` si el archivo de ruta existe.
+- **Consecuencias**:
+  - Positivas: `flutter emulators` lista `pixel` y el binario arranca en NixOS con KVM; el resto del SDK de Android Studio en el home no se sustituye.
+  - Negativas: la imagen pesa unos 1,7 GB en el store. Hace falta `nix-switch` (o `dotfiles-actualizar`) para instalarla. El enlace del home apunta al store de la generación actual: si se borra sin volver a preparar, Flutter deja de ver el emulador.

@@ -90,6 +90,7 @@ Todo es repetible: lo que ya está hecho se salta, y lo que se reemplaza se resp
 | `k` | `kubectl` | desarrollo |
 | `reset-trial-navicat` | `utils/reset-trial-navicat.sh` | desarrollo |
 | `remote-conexion` | `utils/wayvnc-tailscale.sh` (WayVNC solo en la IP de Tailscale; ya arranca al iniciar sesión) | remoto |
+| `android-simulador` | `utils/android-simulador.sh lanzar` (prepara el AVD `pixel` y lo abre; `preparar` solo deja el AVD) | desarrollo-apps |
 
 ## Atajos
 
