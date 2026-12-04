@@ -40,6 +40,7 @@ in
 
     # Móvil (Android) y conexión de celulares
     android-tools               # adb y fastboot para depuración en celular físico por USB/WiFi
+    scrcpy                      # Espejo y control de pantalla del celular por USB/WiFi
     android-studio              # IDE oficial con SDK Manager y Logcat
     jdk17                       # OpenJDK 17 requerido por Flutter y Gradle para compilar Android
 
