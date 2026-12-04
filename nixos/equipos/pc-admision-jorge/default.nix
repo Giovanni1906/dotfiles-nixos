@@ -38,6 +38,21 @@
     distrobox                   # Ubuntu aparte para el cliente Qsync
   ];
 
+  # Impresora Kyocera TASKalfa 7004i de la oficina (exclusiva de esta PC).
+  # Exige IPP sobre TLS en el puerto 443 (ipp:// en 631 devuelve service-unavailable).
+  hardware.printers.ensurePrinters = [
+    {
+      name = "kyocera-blanca-oficina";
+      description = "Kyocera TASKalfa 7004i (Blanca Oficina)";
+      location = "Oficina";
+      deviceUri = "ipps://192.168.120.138:443/ipp/print";
+      model = "everywhere";
+      ppdOptions = {
+        PageSize = "A4";
+      };
+    }
+  ];
+
   # Atajos de la infraestructura de admisión
   environment.shellAliases = {
     k-prod = "kubectl --kubeconfig=\"/home/admision/.kube/dalthon-server-kubeconfig.yaml\"";
