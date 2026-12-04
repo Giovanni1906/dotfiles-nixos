@@ -271,6 +271,8 @@ paso_usuario() {
     done
     enlazar "$DOTFILES/config/gtkrc-2.0" "$HOME/.gtkrc-2.0"
     enlazar "$DOTFILES/config/gtkrc-2.0" "$HOME/.config/gtkrc"
+    enlazar "$DOTFILES/applications/notion.desktop" "$HOME/.local/share/applications/notion.desktop"
+    enlazar "$DOTFILES/applications/notion-calendar.desktop" "$HOME/.local/share/applications/notion-calendar.desktop"
     ok "Configuraciones de config/ enlazadas en ~/.config"
 
     # Archivos locales de esta máquina (no versionados)
@@ -287,6 +289,14 @@ paso_usuario() {
 # }
 EOF
         ok "Creado config/hypr/local.conf (monitores, touchpad de esta máquina)"
+    fi
+    if [ ! -f "$DOTFILES/config/hypr/local-lock.conf" ]; then
+        cat > "$DOTFILES/config/hypr/local-lock.conf" <<'EOF'
+# Ajustes locales de hyprlock para esta máquina (no se versiona; lo creó init.sh).
+# Puedes fijar $monitor_panel = <NOMBRE> para restringir el panel lateral a un monitor
+# o definir widgets propios para monitores verticales.
+EOF
+        ok "Creado config/hypr/local-lock.conf (pantalla de bloqueo de esta máquina)"
     fi
     if [ ! -f "$DOTFILES/.env" ]; then
         cp "$DOTFILES/.env.example" "$DOTFILES/.env"

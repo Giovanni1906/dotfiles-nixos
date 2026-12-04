@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Notion
+Comment=Espacio de trabajo y notas sin distracciones
+Exec=/home/admision/dotfiles/utils/notion.sh notion
+Terminal=false
+Type=Application
+Icon=notion
+StartupWMClass=chrome-www.notion.so__-Default
+Categories=Office;ProjectManagement;
+Keywords=notion;notas;kanban;documentos;tareas;

@@ -3,6 +3,7 @@
 # Locales de cada máquina (los crea init.sh o son propios del equipo)
 tema/tema.conf
 config/hypr/local.conf
+config/hypr/local-lock.conf
 config/gtk-3.0/bookmarks
 utils/backups_impresiones_local.sh
 utils/backups_asisto_local.sh

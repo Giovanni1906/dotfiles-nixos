@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Notion Calendar
+Comment=Calendario y agenda integrada con Notion
+Exec=/home/admision/dotfiles/utils/notion.sh calendar
+Terminal=false
+Type=Application
+Icon=office-calendar
+StartupWMClass=chrome-calendar.notion.so__-Default
+Categories=Office;Calendar;
+Keywords=notion;calendar;calendario;agenda;eventos;
