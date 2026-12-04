@@ -14,7 +14,6 @@ let
   androidSimulador = pkgs.androidenv.composeAndroidPackages {
     platformVersions = [ "35" ];
     buildToolsVersions = [ "35.0.0" ];
-    platformToolsVersion = "35.0.2";
     abiVersions = [ "x86_64" ];
     systemImageTypes = [ "google_apis" ];
     includeSystemImages = true;
